@@ -58,6 +58,11 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
 
     cJSON_AddNumberToObject(root, "spdif_data_pin", lifecycle_get_spdif_data_pin());
 
+    // I2S DAC pin settings
+    cJSON_AddNumberToObject(root, "i2s_bclk_pin", lifecycle_get_i2s_bclk_pin());
+    cJSON_AddNumberToObject(root, "i2s_ws_pin", lifecycle_get_i2s_ws_pin());
+    cJSON_AddNumberToObject(root, "i2s_data_pin", lifecycle_get_i2s_data_pin());
+
     // Sender settings
     cJSON_AddStringToObject(root, "sender_destination_ip", lifecycle_get_sender_destination_ip());
     cJSON_AddNumberToObject(root, "sender_destination_port", lifecycle_get_sender_destination_port());
@@ -286,7 +291,7 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
     cJSON *device_mode = cJSON_GetObjectItem(root, "device_mode");
     if (device_mode && cJSON_IsNumber(device_mode)) {
         device_mode_t mode = (device_mode_t)device_mode->valueint;
-        if (mode >= MODE_RECEIVER_USB && mode <= MODE_SENDER_SPDIF) {
+        if (mode >= MODE_RECEIVER_USB && mode <= MODE_RECEIVER_I2S) {
             updates.update_device_mode = true;
             updates.device_mode = mode;
             ESP_LOGI(TAG, "Updating device_mode to: %d", mode);
@@ -325,6 +330,32 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
         if (pin <= 39) {
             updates.update_spdif_data_pin = true;
             updates.spdif_data_pin = pin;
+        }
+    }
+
+    // I2S DAC pin settings
+    cJSON *i2s_bclk_pin = cJSON_GetObjectItem(root, "i2s_bclk_pin");
+    if (i2s_bclk_pin && cJSON_IsNumber(i2s_bclk_pin)) {
+        uint8_t pin = (uint8_t)i2s_bclk_pin->valueint;
+        if (pin <= 39) {
+            updates.update_i2s_bclk_pin = true;
+            updates.i2s_bclk_pin = pin;
+        }
+    }
+    cJSON *i2s_ws_pin = cJSON_GetObjectItem(root, "i2s_ws_pin");
+    if (i2s_ws_pin && cJSON_IsNumber(i2s_ws_pin)) {
+        uint8_t pin = (uint8_t)i2s_ws_pin->valueint;
+        if (pin <= 39) {
+            updates.update_i2s_ws_pin = true;
+            updates.i2s_ws_pin = pin;
+        }
+    }
+    cJSON *i2s_data_pin = cJSON_GetObjectItem(root, "i2s_data_pin");
+    if (i2s_data_pin && cJSON_IsNumber(i2s_data_pin)) {
+        uint8_t pin = (uint8_t)i2s_data_pin->valueint;
+        if (pin <= 39) {
+            updates.update_i2s_data_pin = true;
+            updates.i2s_data_pin = pin;
         }
     }
 

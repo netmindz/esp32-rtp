@@ -10,6 +10,7 @@
 
 #include "spdif_in.h"
 #include "spdif_out.h"
+#include "i2s_out.h"
 
 #undef TAG
 #define TAG "lifecycle_reconfig"
@@ -28,7 +29,8 @@ esp_err_t lifecycle_reconfig_sample_rate(uint32_t new_rate) {
     
     // Check if we're in a receiver mode
     if (current_state != LIFECYCLE_STATE_MODE_RECEIVER_USB &&
-        current_state != LIFECYCLE_STATE_MODE_RECEIVER_SPDIF) {
+        current_state != LIFECYCLE_STATE_MODE_RECEIVER_SPDIF &&
+        current_state != LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
         ESP_LOGW(TAG, "Sample rate reconfiguration only available in receiver modes");
         return ESP_ERR_INVALID_STATE;
     }
@@ -56,6 +58,14 @@ esp_err_t lifecycle_reconfig_sample_rate(uint32_t new_rate) {
             ESP_LOGE(TAG, "Failed to reconfigure SPDIF sample rate: 0x%x", ret);
         } else {
             ESP_LOGI(TAG, "SPDIF sample rate reconfigured successfully");
+        }
+    } else if (current_state == LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
+        ESP_LOGI(TAG, "Reconfiguring I2S output for sample rate %lu Hz", new_rate);
+        ret = i2s_out_set_sample_rates((int)new_rate);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to reconfigure I2S sample rate: 0x%x", ret);
+        } else {
+            ESP_LOGI(TAG, "I2S sample rate reconfigured successfully");
         }
     }
     
@@ -170,7 +180,8 @@ esp_err_t lifecycle_reconfig_buffer_params(void) {
     
     // Check if we're in a receiver mode
     if (current_state != LIFECYCLE_STATE_MODE_RECEIVER_USB &&
-        current_state != LIFECYCLE_STATE_MODE_RECEIVER_SPDIF) {
+        current_state != LIFECYCLE_STATE_MODE_RECEIVER_SPDIF &&
+        current_state != LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
         ESP_LOGW(TAG, "Buffer size reconfiguration only available in receiver modes");
         return ESP_ERR_INVALID_STATE;
     }
@@ -240,7 +251,8 @@ esp_err_t lifecycle_manager_change_sample_rate(uint32_t new_rate) {
         
         // Check if we're in an active receiver mode
         if (current_state == LIFECYCLE_STATE_MODE_RECEIVER_USB ||
-            current_state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF) {
+            current_state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF ||
+            current_state == LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
             ESP_LOGI(TAG, "Active receiver mode detected, applying sample rate change immediately");
             
             // Try to reconfigure without restart

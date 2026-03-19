@@ -1885,7 +1885,7 @@ void network_in_tick(void)
     }
 
     device_mode_t mode = lifecycle_get_device_mode();
-    if (mode != MODE_RECEIVER_USB && mode != MODE_RECEIVER_SPDIF)
+    if (mode != MODE_RECEIVER_USB && mode != MODE_RECEIVER_SPDIF && mode != MODE_RECEIVER_I2S)
     {
         return;
     }

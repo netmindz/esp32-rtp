@@ -104,6 +104,7 @@ static void handle_state_entry(lifecycle_state_t state) {
         case LIFECYCLE_STATE_MODE_SENDER_SPDIF:
         case LIFECYCLE_STATE_MODE_RECEIVER_USB:
         case LIFECYCLE_STATE_MODE_RECEIVER_SPDIF:
+        case LIFECYCLE_STATE_MODE_RECEIVER_I2S:
             lifecycle_mode_start(state);
             break;
         case LIFECYCLE_STATE_SLEEPING:
@@ -130,6 +131,7 @@ static void handle_state_exit(lifecycle_state_t state) {
         case LIFECYCLE_STATE_MODE_SENDER_SPDIF:
         case LIFECYCLE_STATE_MODE_RECEIVER_USB:
         case LIFECYCLE_STATE_MODE_RECEIVER_SPDIF:
+        case LIFECYCLE_STATE_MODE_RECEIVER_I2S:
             lifecycle_mode_stop(state);
             break;
         case LIFECYCLE_STATE_SLEEPING:
@@ -181,7 +183,7 @@ static void evaluate_and_transition(void) {
     
     // Only transition to operational modes if WiFi is connected or we're in sender mode
     if (wifi_state != WIFI_MANAGER_STATE_CONNECTED &&
-        (config->device_mode == MODE_RECEIVER_USB || config->device_mode == MODE_RECEIVER_SPDIF)) {
+        (config->device_mode == MODE_RECEIVER_USB || config->device_mode == MODE_RECEIVER_SPDIF || config->device_mode == MODE_RECEIVER_I2S)) {
         ESP_LOGI(TAG, "WiFi not connected and in receiver mode, staying in AWAITING_MODE_CONFIG");
         return;
     }
@@ -203,6 +205,10 @@ static void evaluate_and_transition(void) {
         case MODE_RECEIVER_SPDIF:
             ESP_LOGI(TAG, "Transitioning to S/PDIF receiver mode");
             set_state(LIFECYCLE_STATE_MODE_RECEIVER_SPDIF);
+            break;
+        case MODE_RECEIVER_I2S:
+            ESP_LOGI(TAG, "Transitioning to I2S receiver mode");
+            set_state(LIFECYCLE_STATE_MODE_RECEIVER_I2S);
             break;
     }
 }
@@ -369,6 +375,28 @@ static void handle_state_mode_receiver_spdif(lifecycle_event_t event) {
     }
 }
 
+static void handle_state_mode_receiver_i2s(lifecycle_event_t event) {
+    ESP_LOGI(TAG, "LIFECYCLE: Handling state: MODE_RECEIVER_I2S");
+    if (event == LIFECYCLE_EVENT_ENTER_SLEEP) {
+        set_state(LIFECYCLE_STATE_SLEEPING);
+    } else if (event == LIFECYCLE_EVENT_CONFIGURATION_CHANGED) {
+        bool restart_required = lifecycle_config_handle_configuration_changed();
+        if (restart_required) {
+            ESP_LOGI(TAG, "Configuration changes require restart, re-evaluating state");
+            evaluate_and_transition();
+        } else {
+            ESP_LOGI(TAG, "Configuration changes applied immediately without restart");
+        }
+    } else if (event == LIFECYCLE_EVENT_START_PAIRING) {
+        set_state(LIFECYCLE_STATE_PAIRING);
+    } else if (event == LIFECYCLE_EVENT_SAMPLE_RATE_CHANGE) {
+        ESP_LOGI(TAG, "Received sample rate change event, re-evaluating mode.");
+        evaluate_and_transition();
+    } else if (event == LIFECYCLE_EVENT_SAP_STREAM_FOUND) {
+        ESP_LOGI(TAG, "SAP stream found event received - network configuration already handled");
+    }
+}
+
 static void handle_state_sleeping(lifecycle_event_t event) {
     ESP_LOGI(TAG, "LIFECYCLE: Handling state: SLEEPING");
     if (event == LIFECYCLE_EVENT_WAKE_UP) {
@@ -402,7 +430,8 @@ static void handle_state_pairing(lifecycle_event_t event) {
 
 static bool lifecycle_receiver_state_active(void) {
     return (s_current_state == LIFECYCLE_STATE_MODE_RECEIVER_USB ||
-            s_current_state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF);
+            s_current_state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF ||
+            s_current_state == LIFECYCLE_STATE_MODE_RECEIVER_I2S);
 }
 
 static bool lifecycle_run_hot_loop_tasks(void) {
@@ -478,6 +507,9 @@ static void lifecycle_manager_task(void *pvParameters) {
                     break;
                 case LIFECYCLE_STATE_MODE_RECEIVER_SPDIF:
                     handle_state_mode_receiver_spdif(event);
+                    break;
+                case LIFECYCLE_STATE_MODE_RECEIVER_I2S:
+                    handle_state_mode_receiver_i2s(event);
                     break;
                 case LIFECYCLE_STATE_SLEEPING:
                     handle_state_sleeping(event);

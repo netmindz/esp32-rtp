@@ -37,6 +37,7 @@ typedef enum {
     LIFECYCLE_STATE_MODE_SENDER_SPDIF,
     LIFECYCLE_STATE_MODE_RECEIVER_USB,
     LIFECYCLE_STATE_MODE_RECEIVER_SPDIF,
+    LIFECYCLE_STATE_MODE_RECEIVER_I2S,
     LIFECYCLE_STATE_PAIRING,
     LIFECYCLE_STATE_SLEEPING,
     LIFECYCLE_STATE_ERROR
@@ -202,6 +203,24 @@ uint8_t lifecycle_get_max_grow_size(void);
  * @return The SPDIF data pin number
  */
 uint8_t lifecycle_get_spdif_data_pin(void);
+
+/**
+ * @brief Get the I2S BCLK pin number
+ * @return The I2S BCLK pin number
+ */
+uint8_t lifecycle_get_i2s_bclk_pin(void);
+
+/**
+ * @brief Get the I2S WS (LRCK) pin number
+ * @return The I2S WS pin number
+ */
+uint8_t lifecycle_get_i2s_ws_pin(void);
+
+/**
+ * @brief Get the I2S data out pin number
+ * @return The I2S data pin number
+ */
+uint8_t lifecycle_get_i2s_data_pin(void);
 
 /**
  * @brief Get whether to use direct write mode

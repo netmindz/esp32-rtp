@@ -32,6 +32,9 @@ uint8_t lifecycle_get_max_buffer_size(void);
 uint8_t lifecycle_get_buffer_grow_step_size(void);
 uint8_t lifecycle_get_max_grow_size(void);
 uint8_t lifecycle_get_spdif_data_pin(void);
+uint8_t lifecycle_get_i2s_bclk_pin(void);
+uint8_t lifecycle_get_i2s_ws_pin(void);
+uint8_t lifecycle_get_i2s_data_pin(void);
 bool lifecycle_get_use_direct_write(void);
 uint32_t lifecycle_get_silence_threshold_ms(void);
 uint32_t lifecycle_get_network_check_interval_ms(void);
@@ -63,6 +66,9 @@ esp_err_t lifecycle_set_max_buffer_size(uint8_t size);
 esp_err_t lifecycle_set_buffer_grow_step_size(uint8_t size);
 esp_err_t lifecycle_set_max_grow_size(uint8_t size);
 esp_err_t lifecycle_set_spdif_data_pin(uint8_t pin);
+esp_err_t lifecycle_set_i2s_bclk_pin(uint8_t pin);
+esp_err_t lifecycle_set_i2s_ws_pin(uint8_t pin);
+esp_err_t lifecycle_set_i2s_data_pin(uint8_t pin);
 esp_err_t lifecycle_set_silence_threshold_ms(uint32_t threshold_ms);
 esp_err_t lifecycle_set_network_check_interval_ms(uint32_t interval_ms);
 esp_err_t lifecycle_set_activity_threshold_packets(uint8_t packets);
@@ -127,6 +133,15 @@ typedef struct lifecycle_config_update {
     bool update_spdif_data_pin;
     uint8_t spdif_data_pin;
     
+    bool update_i2s_bclk_pin;
+    uint8_t i2s_bclk_pin;
+
+    bool update_i2s_ws_pin;
+    uint8_t i2s_ws_pin;
+
+    bool update_i2s_data_pin;
+    uint8_t i2s_data_pin;
+
     bool update_use_direct_write;
     bool use_direct_write;
     

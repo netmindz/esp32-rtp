@@ -117,6 +117,20 @@ uint8_t lifecycle_get_spdif_data_pin(void) {
     app_config_t *config = config_manager_get_config();
     return config->spdif_data_pin;
 }
+uint8_t lifecycle_get_i2s_bclk_pin(void) {
+    app_config_t *config = config_manager_get_config();
+    return config->i2s_bclk_pin;
+}
+
+uint8_t lifecycle_get_i2s_ws_pin(void) {
+    app_config_t *config = config_manager_get_config();
+    return config->i2s_ws_pin;
+}
+
+uint8_t lifecycle_get_i2s_data_pin(void) {
+    app_config_t *config = config_manager_get_config();
+    return config->i2s_data_pin;
+}
 
 bool lifecycle_get_use_direct_write(void) {
     app_config_t *config = config_manager_get_config();
@@ -527,6 +541,60 @@ esp_err_t lifecycle_set_spdif_data_pin(uint8_t pin) {
     return ESP_OK;
 }
 
+esp_err_t lifecycle_set_i2s_bclk_pin(uint8_t pin) {
+    if (pin > 39) {
+        ESP_LOGE(TAG, "Invalid I2S BCLK pin: %d", pin);
+        return ESP_ERR_INVALID_ARG;
+    }
+    app_config_t *config = config_manager_get_config();
+    if (config->i2s_bclk_pin != pin) {
+        ESP_LOGI(TAG, "Setting I2S BCLK pin to %d", pin);
+        config->i2s_bclk_pin = pin;
+        esp_err_t ret = config_manager_save_setting("i2s_bclk_pin", &pin, sizeof(pin));
+        if (ret == ESP_OK) {
+            lifecycle_manager_post_event(LIFECYCLE_EVENT_CONFIGURATION_CHANGED);
+        }
+        return ret;
+    }
+    return ESP_OK;
+}
+
+esp_err_t lifecycle_set_i2s_ws_pin(uint8_t pin) {
+    if (pin > 39) {
+        ESP_LOGE(TAG, "Invalid I2S WS pin: %d", pin);
+        return ESP_ERR_INVALID_ARG;
+    }
+    app_config_t *config = config_manager_get_config();
+    if (config->i2s_ws_pin != pin) {
+        ESP_LOGI(TAG, "Setting I2S WS pin to %d", pin);
+        config->i2s_ws_pin = pin;
+        esp_err_t ret = config_manager_save_setting("i2s_ws_pin", &pin, sizeof(pin));
+        if (ret == ESP_OK) {
+            lifecycle_manager_post_event(LIFECYCLE_EVENT_CONFIGURATION_CHANGED);
+        }
+        return ret;
+    }
+    return ESP_OK;
+}
+
+esp_err_t lifecycle_set_i2s_data_pin(uint8_t pin) {
+    if (pin > 39) {
+        ESP_LOGE(TAG, "Invalid I2S data pin: %d", pin);
+        return ESP_ERR_INVALID_ARG;
+    }
+    app_config_t *config = config_manager_get_config();
+    if (config->i2s_data_pin != pin) {
+        ESP_LOGI(TAG, "Setting I2S data pin to %d", pin);
+        config->i2s_data_pin = pin;
+        esp_err_t ret = config_manager_save_setting("i2s_data_pin", &pin, sizeof(pin));
+        if (ret == ESP_OK) {
+            lifecycle_manager_post_event(LIFECYCLE_EVENT_CONFIGURATION_CHANGED);
+        }
+        return ret;
+    }
+    return ESP_OK;
+}
+
 esp_err_t lifecycle_set_silence_threshold_ms(uint32_t threshold_ms) {
     app_config_t *config = config_manager_get_config();
     if (config->silence_threshold_ms != threshold_ms) {
@@ -780,6 +848,16 @@ esp_err_t lifecycle_update_config_batch(const lifecycle_config_update_t* updates
         config->spdif_data_pin = updates->spdif_data_pin;
     }
 
+    if (updates->update_i2s_bclk_pin) {
+        config->i2s_bclk_pin = updates->i2s_bclk_pin;
+    }
+    if (updates->update_i2s_ws_pin) {
+        config->i2s_ws_pin = updates->i2s_ws_pin;
+    }
+    if (updates->update_i2s_data_pin) {
+        config->i2s_data_pin = updates->i2s_data_pin;
+    }
+
     // Sender settings
     if (updates->update_sender_destination_ip && updates->sender_destination_ip) {
         strncpy(config->sender_destination_ip, updates->sender_destination_ip, sizeof(config->sender_destination_ip) - 1);
@@ -850,6 +928,7 @@ esp_err_t lifecycle_update_config_batch(const lifecycle_config_update_t* updates
     switch (resolved_mode) {
         case MODE_RECEIVER_USB:
         case MODE_RECEIVER_SPDIF:
+        case MODE_RECEIVER_I2S:
             config->enable_usb_sender = false;
             config->enable_spdif_sender = false;
             break;
@@ -923,7 +1002,8 @@ static esp_err_t buffer_size_reconfigure(void) {
     lifecycle_state_t state = lifecycle_get_current_state();
     
     if (state != LIFECYCLE_STATE_MODE_RECEIVER_USB &&
-        state != LIFECYCLE_STATE_MODE_RECEIVER_SPDIF) {
+        state != LIFECYCLE_STATE_MODE_RECEIVER_SPDIF &&
+        state != LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
         return ESP_ERR_INVALID_STATE;
     }
     
@@ -969,7 +1049,8 @@ bool lifecycle_config_handle_configuration_changed(void) {
         ESP_LOGI(TAG, "Port changed from %d to %d", previous_config.port, current_config->port);
         any_changes = true;
         if (state == LIFECYCLE_STATE_MODE_RECEIVER_USB ||
-            state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF) {
+            state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF ||
+            state == LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
             ESP_LOGI(TAG, "Applying port change immediately");
             network_update_port();
         }
@@ -1007,7 +1088,8 @@ bool lifecycle_config_handle_configuration_changed(void) {
         any_changes = true;
 
         if (state == LIFECYCLE_STATE_MODE_RECEIVER_USB ||
-            state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF) {
+            state == LIFECYCLE_STATE_MODE_RECEIVER_SPDIF ||
+            state == LIFECYCLE_STATE_MODE_RECEIVER_I2S) {
             ESP_LOGI(TAG, "Reconfiguring buffer parameters immediately");
             esp_err_t ret = buffer_size_reconfigure();
             if (ret != ESP_OK) {
@@ -1022,6 +1104,18 @@ bool lifecycle_config_handle_configuration_changed(void) {
         ESP_LOGI(TAG, "SPDIF pin changed from %d to %d", previous_config.spdif_data_pin, current_config->spdif_data_pin);
         any_changes = true;
         // No immediate reconfiguration in config.c; require restart to apply
+        restart_required = true;
+    }
+
+    // I2S pin changes
+    if (current_config->i2s_bclk_pin != previous_config.i2s_bclk_pin ||
+        current_config->i2s_ws_pin != previous_config.i2s_ws_pin ||
+        current_config->i2s_data_pin != previous_config.i2s_data_pin) {
+        ESP_LOGI(TAG, "I2S pins changed (bclk=%d->%d ws=%d->%d data=%d->%d)",
+                 previous_config.i2s_bclk_pin, current_config->i2s_bclk_pin,
+                 previous_config.i2s_ws_pin, current_config->i2s_ws_pin,
+                 previous_config.i2s_data_pin, current_config->i2s_data_pin);
+        any_changes = true;
         restart_required = true;
     }
 

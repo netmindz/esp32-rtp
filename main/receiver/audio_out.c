@@ -8,6 +8,7 @@
 #include "audio_out.h"
 #include "config/config_manager.h"
 #include "spdif_out.h"
+#include "i2s_out.h"
 #include "usb_out.h"
 #include "sdkconfig.h"
 #include "esp_timer.h"
@@ -53,7 +54,8 @@ static void audio_log_summary_if_due(void) {
 
     device_mode_t mode = lifecycle_get_device_mode();
     const char *mode_str = (mode == MODE_RECEIVER_USB) ? "USB" :
-                           (mode == MODE_RECEIVER_SPDIF) ? "SPDIF" : "UNKNOWN";
+                           (mode == MODE_RECEIVER_SPDIF) ? "SPDIF" :
+                           (mode == MODE_RECEIVER_I2S) ? "I2S" : "UNKNOWN";
 
     // Only report silence ms when actually silent to match intent; otherwise 0
     uint32_t silent_ms = is_silent ? silence_duration_ms : 0;
@@ -75,6 +77,9 @@ esp_err_t audio_out_update_volume(void) {
     } else if (mode == MODE_RECEIVER_SPDIF) {
         // SPDIF doesn't support volume control directly
         ESP_LOGD(TAG, "SPDIF output does not support volume control");
+    } else if (mode == MODE_RECEIVER_I2S) {
+        // I2S line-out doesn't support volume control directly
+        ESP_LOGD(TAG, "I2S output does not support volume control");
     }
     
     return ESP_OK;
@@ -108,6 +113,11 @@ void resume_playback() {
         ESP_LOGI(TAG, "Resume Playback for SPDIF output");
         playing = true;
         s_paused_for_usb = false;
+    } else if (mode == MODE_RECEIVER_I2S) {
+        // For I2S mode, we just need to set playing flag
+        ESP_LOGI(TAG, "Resume Playback for I2S output");
+        playing = true;
+        s_paused_for_usb = false;
     } else {
         ESP_LOGW(TAG, "Resume playback called in unsupported mode: %d", mode);
     }
@@ -131,6 +141,8 @@ void start_playback(audio_device_handle_t device_handle) {
         }
     } else if (mode == MODE_RECEIVER_SPDIF) {
         ESP_LOGI(TAG, "SPDIF receiver mode - ready for output");
+    } else if (mode == MODE_RECEIVER_I2S) {
+        ESP_LOGI(TAG, "I2S receiver mode - ready for output");
     }
     
     playing = true;
@@ -151,6 +163,9 @@ void stop_playback() {
     } else if (mode == MODE_RECEIVER_SPDIF) {
         // SPDIF doesn't need explicit stop
         ESP_LOGD(TAG, "SPDIF output stopped");
+    } else if (mode == MODE_RECEIVER_I2S) {
+        // I2S doesn't need explicit stop
+        ESP_LOGD(TAG, "I2S output stopped");
     }
 }
 
@@ -172,6 +187,8 @@ void audio_direct_write(uint8_t *data) {
         }
     } else if (mode == MODE_RECEIVER_SPDIF) {
         spdif_write(data, PCM_CHUNK_SIZE);
+    } else if (mode == MODE_RECEIVER_I2S) {
+        i2s_out_write(data, PCM_CHUNK_SIZE);
     } else {
         ESP_LOGW(TAG, "Direct write attempted in unsupported mode: %d", mode);
     }
@@ -275,6 +292,8 @@ static void audio_process_iteration(uint64_t now_us) {
             }
         } else if (mode == MODE_RECEIVER_SPDIF) {
             spdif_write(audio_start, audio_len);
+        } else if (mode == MODE_RECEIVER_I2S) {
+            i2s_out_write(audio_start, audio_len);
         } else {
             ESP_LOGW(TAG, "Audio hot loop running in unsupported mode: %d", mode);
         }
@@ -317,7 +336,7 @@ void setup_audio() {
     device_mode_t mode = lifecycle_get_device_mode();
     ESP_LOGI(TAG, "Setting up audio for mode: %d", mode);
 
-    if (mode == MODE_RECEIVER_USB || mode == MODE_RECEIVER_SPDIF) {
+    if (mode == MODE_RECEIVER_USB || mode == MODE_RECEIVER_SPDIF || mode == MODE_RECEIVER_I2S) {
         s_audio_tick_enabled = true;
         is_silent = false;
         silence_duration_ms = 0;
@@ -341,7 +360,7 @@ void audio_out_reemission_tick(uint64_t now_us) {
     }
 
     device_mode_t mode = lifecycle_get_device_mode();
-    if (mode != MODE_RECEIVER_USB && mode != MODE_RECEIVER_SPDIF) {
+    if (mode != MODE_RECEIVER_USB && mode != MODE_RECEIVER_SPDIF && mode != MODE_RECEIVER_I2S) {
         return;
     }
 

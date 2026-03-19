@@ -82,7 +82,9 @@ function updateWizardStep() {
     
     // Determine total steps dynamically based on selected mode
     const isSpdifMode = (wizard.data.mode === 'receiver-spdif' || wizard.data.mode === 'sender-spdif');
-    wizard.totalSteps = isSpdifMode ? 6 : 5;
+    const isI2sMode = (wizard.data.mode === 'receiver-i2s');
+    const hasPinConfigStep = isSpdifMode || isI2sMode;
+    wizard.totalSteps = hasPinConfigStep ? 6 : 5;
 
     // Update progress
     const progressPercent = (wizard.currentStep / wizard.totalSteps) * 100;
@@ -98,7 +100,7 @@ function updateWizardStep() {
     nextBtn.textContent = 'Next'; // Reset button text
     footer.style.display = 'flex';
     
-    // Show the current step (conditional mapping for SPDIF flow)
+    // Show the current step (conditional mapping for SPDIF/I2S flow)
     switch(wizard.currentStep) {
         case 1:
             setupStep1_Mode();
@@ -109,19 +111,21 @@ function updateWizardStep() {
         case 3:
             if (isSpdifMode) {
                 setupStep3_SPDIFPin();
+            } else if (isI2sMode) {
+                setupStep3_I2SPin();
             } else {
                 setupStep3_AP();
             }
             break;
         case 4:
-            if (isSpdifMode) {
+            if (hasPinConfigStep) {
                 setupStep3_AP();
             } else {
                 setupStep4_NetworkConfig();
             }
             break;
         case 5:
-            if (isSpdifMode) {
+            if (hasPinConfigStep) {
                 setupStep4_NetworkConfig();
             } else {
                 setupStep5_Review();
@@ -250,6 +254,16 @@ function setupStep3_SPDIFPin() {
    }
 }
 
+function setupStep3_I2SPin() {
+   document.getElementById('step-3-i2s').style.display = 'block';
+   const bclkInput = document.getElementById('i2s-bclk-pin');
+   const wsInput = document.getElementById('i2s-ws-pin');
+   const dataInput = document.getElementById('i2s-data-pin');
+   if (bclkInput) bclkInput.value = (wizard.data.i2sBclkPin !== undefined ? wizard.data.i2sBclkPin : 5);
+   if (wsInput) wsInput.value = (wizard.data.i2sWsPin !== undefined ? wizard.data.i2sWsPin : 6);
+   if (dataInput) dataInput.value = (wizard.data.i2sDataPin !== undefined ? wizard.data.i2sDataPin : 7);
+}
+
 // Step 3: AP Settings
 function setupStep3_AP() {
    document.getElementById('step-3').style.display = 'block';
@@ -355,9 +369,16 @@ function setupStep5_Review() {
         const pin = (wizard.data.spdifDataPin !== undefined ? wizard.data.spdifDataPin : 17);
         summaryHtml += `<li><strong>S/PDIF Data Pin:</strong> ${pin}</li>`;
     }
-    
+
+    // Show I2S pins for I2S mode
+    if (wizard.data.mode === 'receiver-i2s') {
+        summaryHtml += `<li><strong>I2S BCLK Pin:</strong> ${wizard.data.i2sBclkPin !== undefined ? wizard.data.i2sBclkPin : 5}</li>`;
+        summaryHtml += `<li><strong>I2S WS Pin:</strong> ${wizard.data.i2sWsPin !== undefined ? wizard.data.i2sWsPin : 6}</li>`;
+        summaryHtml += `<li><strong>I2S DATA Pin:</strong> ${wizard.data.i2sDataPin !== undefined ? wizard.data.i2sDataPin : 7}</li>`;
+    }
+
     // Mode-specific item
-    if (wizard.data.mode === 'receiver-usb' || wizard.data.mode === 'receiver-spdif') {
+    if (wizard.data.mode === 'receiver-usb' || wizard.data.mode === 'receiver-spdif' || wizard.data.mode === 'receiver-i2s') {
         summaryHtml += `<li><strong>Receiver Port:</strong> ${wizard.data.receiverPort}</li>`;
     } else if (wizard.data.mode === 'sender-usb' || wizard.data.mode === 'sender-spdif') {
         let target = '';
@@ -546,13 +567,15 @@ function toggleNtpMode(isCustom) {
     const modeNames = {
         'receiver-usb': '🔊 USB Receiver',
         'receiver-spdif': '🔊 S/PDIF Receiver',
+        'receiver-i2s': '🔊 I2S DAC Receiver',
         'sender-usb': '🎤 USB Sender',
         'sender-spdif': '🎵 S/PDIF Sender',
         // Legacy numeric mappings
         0: '🔊 USB Receiver',           // MODE_RECEIVER_USB
         1: '🔊 S/PDIF Receiver',        // MODE_RECEIVER_SPDIF
         2: '🎤 USB Sender',             // MODE_SENDER_USB
-        3: '🎵 S/PDIF Sender'           // MODE_SENDER_SPDIF
+        3: '🎵 S/PDIF Sender',          // MODE_SENDER_SPDIF
+        4: '🔊 I2S DAC Receiver'        // MODE_RECEIVER_I2S
     };
     return modeNames[mode] || `Mode ${mode}`;
 }
@@ -671,6 +694,8 @@ function selectWizardNetwork(ssid) {
 // ===== Validation =====
 function validateCurrentStep() {
     const isSpdifMode = (wizard.data.mode === 'receiver-spdif' || wizard.data.mode === 'sender-spdif');
+    const isI2sMode = (wizard.data.mode === 'receiver-i2s');
+    const hasPinConfigStep = isSpdifMode || isI2sMode;
 
     switch(wizard.currentStep) {
         case 1: // Mode Selection
@@ -681,7 +706,7 @@ function validateCurrentStep() {
             break;
             
         case 2: // Mode-Specific Configuration
-            if (wizard.data.mode === 'receiver-usb' || wizard.data.mode === 'receiver-spdif') {
+            if (wizard.data.mode === 'receiver-usb' || wizard.data.mode === 'receiver-spdif' || wizard.data.mode === 'receiver-i2s') {
                 const port = parseInt(document.getElementById('receiver-port')?.value);
                 if (isNaN(port) || port < 1 || port > 65535) {
                     showWizardError('receiver-error');
@@ -713,6 +738,23 @@ function validateCurrentStep() {
                     return false;
                 }
                 wizard.data.spdifDataPin = pin;
+            } else if (isI2sMode) {
+                const bclk = parseInt(document.getElementById('i2s-bclk-pin')?.value);
+                const ws = parseInt(document.getElementById('i2s-ws-pin')?.value);
+                const data = parseInt(document.getElementById('i2s-data-pin')?.value);
+                if (isNaN(bclk) || bclk < 0 || bclk > 39 ||
+                    isNaN(ws) || ws < 0 || ws > 39 ||
+                    isNaN(data) || data < 0 || data > 39) {
+                    showWizardError('i2s-pin-error', 'Please enter valid GPIO numbers (0-39)');
+                    return false;
+                }
+                if (bclk === ws || bclk === data || ws === data) {
+                    showWizardError('i2s-pin-error', 'All three I2S pins must be different GPIOs');
+                    return false;
+                }
+                wizard.data.i2sBclkPin = bclk;
+                wizard.data.i2sWsPin = ws;
+                wizard.data.i2sDataPin = data;
             } else {
                 // AP Settings (non-SPDIF flow)
                 wizard.data.apSettings.ssid = document.getElementById('ap-ssid')?.value || 'ESP32-Scream';
@@ -728,8 +770,8 @@ function validateCurrentStep() {
             break;
             
         case 4:
-            if (isSpdifMode) {
-                // AP Settings (SPDIF flow)
+            if (hasPinConfigStep) {
+                // AP Settings (SPDIF/I2S flow)
                 wizard.data.apSettings.ssid = document.getElementById('ap-ssid')?.value || 'ESP32-Scream';
                 wizard.data.apSettings.password = document.getElementById('ap-password')?.value || '';
                 
@@ -739,7 +781,7 @@ function validateCurrentStep() {
                     wizard.data.apSettings.hideWhenConnected = document.getElementById('ap-hide-connected')?.checked || false;
                 }
             } else {
-                // Network Configuration (non-SPDIF flow)
+                // Network Configuration (non-SPDIF/I2S flow)
                 const hostnameInput = document.getElementById('device-hostname')?.value;
                 if (!hostnameInput || hostnameInput.trim() === '') {
                     showWizardError('hostname-error', 'Please enter a device name');
@@ -786,8 +828,8 @@ function validateCurrentStep() {
             break;
             
         case 5:
-            if (isSpdifMode) {
-                // Network Configuration (SPDIF flow)
+            if (hasPinConfigStep) {
+                // Network Configuration (SPDIF/I2S flow)
                 const hostnameInput = document.getElementById('device-hostname')?.value;
                 if (!hostnameInput || hostnameInput.trim() === '') {
                     showWizardError('hostname-error', 'Please enter a device name');
@@ -813,7 +855,7 @@ function validateCurrentStep() {
                     wizard.data.password = '';
                 }
 
-                // NTP configuration (validate and capture) for SPDIF flow at this step
+                // NTP configuration (validate and capture) for SPDIF/I2S flow at this step
                 const ntpMode = document.querySelector('input[name="ntp-mode"]:checked')?.value;
                 const isCustomNtp = (ntpMode === 'custom');
                 wizard.data.ntpScreamrouterMode = !isCustomNtp;
@@ -831,11 +873,11 @@ function validateCurrentStep() {
                     wizard.data.ntpPort = 123;
                 }
             }
-            // Non-SPDIF flow: step 5 is review, no validation
+            // Non-pin-config flow: step 5 is review, no validation
             break;
 
         case 6:
-            // SPDIF flow: review step - no validation
+            // Pin-config flow: review step - no validation
             break;
     }
     
@@ -912,7 +954,9 @@ function wizardPrevious() {
 function wizardSkip() {
     // Skip AP settings (step index depends on mode)
     const isSpdifMode = (wizard.data.mode === 'receiver-spdif' || wizard.data.mode === 'sender-spdif');
-    const apStepNumber = isSpdifMode ? 4 : 3;
+    const isI2sMode = (wizard.data.mode === 'receiver-i2s');
+    const hasPinConfigStep = isSpdifMode || isI2sMode;
+    const apStepNumber = hasPinConfigStep ? 4 : 3;
     if (wizard.currentStep === apStepNumber) {
         wizard.currentStep++;
         updateWizardStep();
@@ -947,7 +991,8 @@ function completeWizard() {
         'receiver-usb': 0,       // MODE_RECEIVER_USB = 0
         'receiver-spdif': 1,     // MODE_RECEIVER_SPDIF = 1
         'sender-usb': 2,         // MODE_SENDER_USB = 2
-        'sender-spdif': 3        // MODE_SENDER_SPDIF = 3
+        'sender-spdif': 3,       // MODE_SENDER_SPDIF = 3
+        'receiver-i2s': 4        // MODE_RECEIVER_I2S = 4
     };
     
     // Prepare settings payload - includes device's own AP settings, but NOT target WiFi credentials
@@ -959,6 +1004,9 @@ function completeWizard() {
         ap_ssid: wizard.data.apSettings.ssid,
         ap_password: wizard.data.apSettings.password,
         spdif_data_pin: (wizard.data.spdifDataPin !== undefined ? wizard.data.spdifDataPin : 17),
+        i2s_bclk_pin: (wizard.data.i2sBclkPin !== undefined ? wizard.data.i2sBclkPin : 5),
+        i2s_ws_pin: (wizard.data.i2sWsPin !== undefined ? wizard.data.i2sWsPin : 6),
+        i2s_data_pin: (wizard.data.i2sDataPin !== undefined ? wizard.data.i2sDataPin : 7),
         hide_ap_when_connected: wizard.data.apOnlyMode ? false : wizard.data.apSettings.hideWhenConnected,
         // NTP settings
         ntp_screamrouter_mode: wizard.data.ntpScreamrouterMode
@@ -971,7 +1019,7 @@ function completeWizard() {
     }
     
     // Add mode-specific settings (audio configuration)
-    if (wizard.data.mode === 'receiver-usb' || wizard.data.mode === 'receiver-spdif') {
+    if (wizard.data.mode === 'receiver-usb' || wizard.data.mode === 'receiver-spdif' || wizard.data.mode === 'receiver-i2s') {
         settings.port = wizard.data.receiverPort;
     } else {
         settings.sender_destination_ip = wizard.data.senderDestination || '239.255.77.77';
@@ -1084,7 +1132,8 @@ function getDeviceModeString(modeEnum) {
         0: 'receiver-usb',
         1: 'receiver-spdif',
         2: 'sender-usb',
-        3: 'sender-spdif'
+        3: 'sender-spdif',
+        4: 'receiver-i2s'
     };
     return modeMap[modeEnum] || '';
 }

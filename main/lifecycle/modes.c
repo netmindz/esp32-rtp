@@ -15,6 +15,7 @@
 
 #include "spdif_in.h"
 #include "spdif_out.h"
+#include "i2s_out.h"
 
 #include "TS3USB30ERSWR.h"  // USB switch control
 
@@ -30,6 +31,8 @@ static esp_err_t start_mode_receiver_usb(void);
 static esp_err_t stop_mode_receiver_usb(void);
 static esp_err_t start_mode_receiver_spdif(void);
 static esp_err_t stop_mode_receiver_spdif(void);
+static esp_err_t start_mode_receiver_i2s(void);
+static esp_err_t stop_mode_receiver_i2s(void);
 
 /**
  * Start the specified operational mode
@@ -44,6 +47,8 @@ esp_err_t lifecycle_mode_start(lifecycle_state_t mode) {
             return start_mode_receiver_usb();
         case LIFECYCLE_STATE_MODE_RECEIVER_SPDIF:
             return start_mode_receiver_spdif();
+        case LIFECYCLE_STATE_MODE_RECEIVER_I2S:
+            return start_mode_receiver_i2s();
         default:
             ESP_LOGW(TAG, "No start function for state %d", mode);
             return ESP_ERR_INVALID_ARG;
@@ -63,6 +68,8 @@ esp_err_t lifecycle_mode_stop(lifecycle_state_t mode) {
             return stop_mode_receiver_usb();
         case LIFECYCLE_STATE_MODE_RECEIVER_SPDIF:
             return stop_mode_receiver_spdif();
+        case LIFECYCLE_STATE_MODE_RECEIVER_I2S:
+            return stop_mode_receiver_i2s();
         default:
             ESP_LOGW(TAG, "No stop function for state %d", mode);
             return ESP_ERR_INVALID_ARG;
@@ -447,3 +454,101 @@ static esp_err_t stop_mode_receiver_spdif(void) {
     // TODO: Stop network and buffer tasks properly
     return ESP_OK;
 }
+
+// ==================== I2S Receiver Mode ====================
+
+static esp_err_t start_mode_receiver_i2s(void) {
+    ESP_LOGI(TAG, "Starting I2S receiver mode...");
+
+    // Ensure USB switch is in default state (Port 1)
+    ESP_LOGI(TAG, "Ensuring USB switch is set to Port 1 (default)");
+    esp_err_t ret = usb_switch_set_port(USB_SWITCH_PORT_1);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to set USB switch to Port 1: %s", esp_err_to_name(ret));
+        // Non-critical, continue
+    }
+
+    uint32_t sample_rate = lifecycle_get_sample_rate();
+    uint8_t bclk_pin = lifecycle_get_i2s_bclk_pin();
+    uint8_t ws_pin   = lifecycle_get_i2s_ws_pin();
+    uint8_t data_pin = lifecycle_get_i2s_data_pin();
+
+    // Setup buffer for network->I2S streaming
+    setup_buffer();
+
+    setup_audio();
+
+    ESP_LOGI(TAG, "Initializing I2S output with bclk=%d ws=%d data=%d rate=%lu",
+        bclk_pin, ws_pin, data_pin, sample_rate);
+
+    esp_err_t err = i2s_out_init(sample_rate, bclk_pin, ws_pin, data_pin);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "I2S initialized successfully");
+
+        err = i2s_out_start();
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "I2S transmitter started successfully");
+        } else {
+            ESP_LOGE(TAG, "Failed to start I2S transmitter: %s", esp_err_to_name(err));
+            ESP_LOGW(TAG, "Audio output will not be available. I2S initialized but not started.");
+            i2s_out_deinit();
+        }
+    } else {
+        ESP_LOGE(TAG, "Failed to initialize I2S: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "Audio output will not be available. Please check the I2S pin configuration in the web UI.");
+    }
+
+    // Setup network receiver
+    network_init();
+
+    // Initialize and start SAP listener
+    ret = sap_listener_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to initialize SAP listener: %s", esp_err_to_name(ret));
+    } else {
+        ret = sap_listener_start();
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to start SAP listener: %s", esp_err_to_name(ret));
+        } else {
+            ESP_LOGI(TAG, "SAP listener started successfully");
+        }
+    }
+
+    ESP_LOGI(TAG, "I2S receiver mode started successfully");
+    return ESP_OK;
+}
+
+static esp_err_t stop_mode_receiver_i2s(void) {
+    ESP_LOGI(TAG, "Stopping I2S receiver mode...");
+
+    esp_err_t ret = ESP_OK;
+
+    reemission_stop();
+
+    // Stop SAP listener
+    ret = sap_listener_stop();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to stop SAP listener: %s", esp_err_to_name(ret));
+    }
+
+    ret = sap_listener_deinit();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to deinitialize SAP listener: %s", esp_err_to_name(ret));
+    }
+
+    // Stop and deinitialize I2S output
+    ret = i2s_out_stop();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to stop I2S output: %s", esp_err_to_name(ret));
+    }
+
+    ret = i2s_out_deinit();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to deinitialize I2S output: %s", esp_err_to_name(ret));
+    }
+
+    ESP_LOGI(TAG, "I2S output stopped and deinitialized");
+    // TODO: Stop network and buffer tasks properly
+    return ESP_OK;
+}
+

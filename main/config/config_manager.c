@@ -24,6 +24,9 @@ static app_config_t s_app_config;
 #define NVS_KEY_BIT_DEPTH "bit_depth"
 #define NVS_KEY_VOLUME "volume"
 #define NVS_KEY_SPDIF_DATA_PIN "spdif_pin"
+#define NVS_KEY_I2S_BCLK_PIN  "i2s_bclk"
+#define NVS_KEY_I2S_WS_PIN    "i2s_ws"
+#define NVS_KEY_I2S_DATA_PIN  "i2s_data"
 #define NVS_KEY_SILENCE_THRES_MS "silence_ms"
 #define NVS_KEY_NET_CHECK_MS "net_check_ms"
 #define NVS_KEY_ACTIVITY_PACKETS "act_packets"
@@ -112,6 +115,9 @@ static void set_default_config(void) {
     s_app_config.bit_depth = BIT_DEPTH;
     s_app_config.volume = VOLUME;
     s_app_config.spdif_data_pin = 17; // Default SPDIF pin
+    s_app_config.i2s_bclk_pin = 5;   // Default I2S BCLK pin
+    s_app_config.i2s_ws_pin = 6;     // Default I2S WS/LRCK pin
+    s_app_config.i2s_data_pin = 7;   // Default I2S DATA pin
     s_app_config.silence_threshold_ms = SILENCE_THRESHOLD_MS;
     s_app_config.network_check_interval_ms = NETWORK_CHECK_INTERVAL_MS;
     s_app_config.activity_threshold_packets = ACTIVITY_THRESHOLD_PACKETS;
@@ -261,6 +267,22 @@ esp_err_t config_manager_init(void) {
         ESP_LOGI(TAG, "Loaded SPDIF data pin: %d", s_app_config.spdif_data_pin);
     }
     
+    // Read I2S DAC pins
+    err = nvs_get_u8(nvs_handle, NVS_KEY_I2S_BCLK_PIN, &u8_value);
+    if (err == ESP_OK) {
+        s_app_config.i2s_bclk_pin = u8_value;
+    }
+    err = nvs_get_u8(nvs_handle, NVS_KEY_I2S_WS_PIN, &u8_value);
+    if (err == ESP_OK) {
+        s_app_config.i2s_ws_pin = u8_value;
+    }
+    err = nvs_get_u8(nvs_handle, NVS_KEY_I2S_DATA_PIN, &u8_value);
+    if (err == ESP_OK) {
+        s_app_config.i2s_data_pin = u8_value;
+    }
+    ESP_LOGI(TAG, "Loaded I2S pins: bclk=%d ws=%d data=%d",
+             s_app_config.i2s_bclk_pin, s_app_config.i2s_ws_pin, s_app_config.i2s_data_pin);
+
     // Read sleep settings
     uint32_t u32_value;
     err = nvs_get_u32(nvs_handle, NVS_KEY_SILENCE_THRES_MS, &u32_value);
@@ -546,6 +568,28 @@ esp_err_t config_manager_save_config(void) {
     }
     ESP_LOGI(TAG, "Saved SPDIF data pin: %d", s_app_config.spdif_data_pin);
     
+    // Save I2S DAC pins
+    err = nvs_set_u8(nvs_handle, NVS_KEY_I2S_BCLK_PIN, s_app_config.i2s_bclk_pin);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Error saving I2S BCLK pin: %s", esp_err_to_name(err));
+        nvs_close(nvs_handle);
+        return err;
+    }
+    err = nvs_set_u8(nvs_handle, NVS_KEY_I2S_WS_PIN, s_app_config.i2s_ws_pin);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Error saving I2S WS pin: %s", esp_err_to_name(err));
+        nvs_close(nvs_handle);
+        return err;
+    }
+    err = nvs_set_u8(nvs_handle, NVS_KEY_I2S_DATA_PIN, s_app_config.i2s_data_pin);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Error saving I2S data pin: %s", esp_err_to_name(err));
+        nvs_close(nvs_handle);
+        return err;
+    }
+    ESP_LOGI(TAG, "Saved I2S pins: bclk=%d ws=%d data=%d",
+             s_app_config.i2s_bclk_pin, s_app_config.i2s_ws_pin, s_app_config.i2s_data_pin);
+
     // Save sleep settings
     err = nvs_set_u32(nvs_handle, NVS_KEY_SILENCE_THRES_MS, s_app_config.silence_threshold_ms);
     if (err != ESP_OK) {
@@ -811,6 +855,15 @@ esp_err_t config_manager_save_setting(const char* key, void* value, size_t size)
         s_app_config.spdif_data_pin = *(uint8_t*)value;
         err = nvs_set_u8(nvs_handle, key, s_app_config.spdif_data_pin);
         ESP_LOGI(TAG, "Saving SPDIF data pin value: %d", s_app_config.spdif_data_pin);
+    } else if (strcmp(key, NVS_KEY_I2S_BCLK_PIN) == 0 && size == sizeof(uint8_t)) {
+        s_app_config.i2s_bclk_pin = *(uint8_t*)value;
+        err = nvs_set_u8(nvs_handle, key, s_app_config.i2s_bclk_pin);
+    } else if (strcmp(key, NVS_KEY_I2S_WS_PIN) == 0 && size == sizeof(uint8_t)) {
+        s_app_config.i2s_ws_pin = *(uint8_t*)value;
+        err = nvs_set_u8(nvs_handle, key, s_app_config.i2s_ws_pin);
+    } else if (strcmp(key, NVS_KEY_I2S_DATA_PIN) == 0 && size == sizeof(uint8_t)) {
+        s_app_config.i2s_data_pin = *(uint8_t*)value;
+        err = nvs_set_u8(nvs_handle, key, s_app_config.i2s_data_pin);
     } else if (strcmp(key, NVS_KEY_SILENCE_THRES_MS) == 0 && size == sizeof(uint32_t)) {
         s_app_config.silence_threshold_ms = *(uint32_t*)value;
         err = nvs_set_u32(nvs_handle, key, *(uint32_t*)value);

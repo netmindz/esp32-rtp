@@ -14,6 +14,7 @@ typedef enum {
     MODE_RECEIVER_SPDIF,      // Receive audio from network and output via SPDIF
     MODE_SENDER_USB,          // Capture audio via USB and stream to network
     MODE_SENDER_SPDIF,        // Capture audio via SPDIF and stream to network
+    MODE_RECEIVER_I2S,        // Receive audio from network and output via I2S DAC
 } device_mode_t;
 
 typedef struct {
@@ -37,7 +38,12 @@ typedef struct {
     uint8_t bit_depth;
     float volume;
     uint8_t spdif_data_pin; 
-    
+
+    // I2S DAC pin configuration
+    uint8_t i2s_bclk_pin;
+    uint8_t i2s_ws_pin;
+    uint8_t i2s_data_pin;
+
     // Sleep configuration
     uint32_t silence_threshold_ms;
     uint32_t network_check_interval_ms;
