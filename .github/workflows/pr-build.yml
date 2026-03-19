@@ -1,0 +1,10 @@
+name: PR Build ESP32-S3
+
+on:
+  pull_request:
+    branches-ignore: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/shared-build.yml

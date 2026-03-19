@@ -1,0 +1,48 @@
+name: Release ESP32-S3 Scream Receiver
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+# Add permissions needed for creating releases
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/shared-build.yml
+
+  create-release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code for commit info
+        uses: actions/checkout@v4
+
+      - name: Get short commit hash
+        id: commit
+        run: echo "short_hash=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: firmware/
+
+      - name: Create release zip file
+        run: |
+          # Create single zip file with commit hash in the name
+          zip -r esp32s3-unified-${{ steps.commit.outputs.short_hash }}.zip firmware/
+
+      - name: Create GitHub Release
+        uses: ncipollo/release-action@v1
+        with:
+          tag: build-${{ steps.commit.outputs.short_hash }}
+          name: Build ${{ steps.commit.outputs.short_hash }}
+          artifacts: |
+            esp32s3-unified-${{ steps.commit.outputs.short_hash }}.zip
+          draft: false
+          prerelease: false
+          generateReleaseNotes: true
+          skipIfReleaseExists: true
